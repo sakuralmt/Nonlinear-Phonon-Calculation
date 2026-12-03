@@ -26,39 +26,31 @@ npc stage1 --model qe-dft \
 
 独立实验使用新的输出目录。只给结构文件，不能生成 DFT 声子本征矢。
 
-## 2. 默认 TECE＋MatterSim 路线
+## 2. 默认 Mat-Pro 全流程
 
-按 [INSTALL.md](INSTALL.md)准备固定源码、权重和模型环境，再指定两个阶段各自的解释器：
+先按[安装说明](INSTALL.md)准备 HyFF 环境和 Mat-Pro 权重。
 
 ```bash
-export NPC_STAGE1_PYTHON=.venv-tece/bin/python
-export NPC_STAGE2_PYTHON=.venv-ms/bin/python
+npc stage1 \
+  --structure docs/reference_data/pbe_20260925/structures/mos2.scf.inp \
+  --checkpoint weights/hyff-mat-pro-weights.safetensors \
+  --output-dir runs/mos2/mat-pro/stage1
 ```
 
-下面的 Stage1 命令会实际弛豫并计算谐波，不是安装自检：
+接着用同一权重做粗筛和精算。
 
 ```bash
-"$NPC_STAGE1_PYTHON" -m nonlinear_phonon_calculation.cli stage1 --model tece \
-  --structure docs/reference_data/pbe_20260925/full_model_structures/mos2-tece.scf.inp \
-  --checkpoint weights/TECE-OAM-RRA-1.0.pt \
-  --source-root model-sources/tace \
-  --output-dir runs/mos2/tece/stage1
-```
+npc stage2 screen \
+  --mode-pairs-json runs/mos2/mat-pro/stage1/mode_pairs.selected.json \
+  --structure runs/mos2/mat-pro/stage1/relax/optimized_structure.scf.inp \
+  --checkpoint weights/hyff-mat-pro-weights.safetensors \
+  --output-dir runs/mos2/mat-pro/stage2
 
-接着在 MatterSim 环境中粗筛和精算：
-
-```bash
-"$NPC_STAGE2_PYTHON" -m nonlinear_phonon_calculation.cli stage2 screen \
-  --mode-pairs-json runs/mos2/tece/stage1/mode_pairs.selected.json \
-  --structure runs/mos2/tece/stage1/relax/optimized_structure.scf.inp \
-  --checkpoint weights/mattersim-v1.0.0-5M.pth \
-  --output-dir runs/mos2/tece/stage2
-
-"$NPC_STAGE2_PYTHON" -m nonlinear_phonon_calculation.cli stage2 refine \
-  --mode-pairs-json runs/mos2/tece/stage1/mode_pairs.selected.json \
-  --structure runs/mos2/tece/stage1/relax/optimized_structure.scf.inp \
-  --checkpoint weights/mattersim-v1.0.0-5M.pth \
-  --output-dir runs/mos2/tece/stage2
+npc stage2 refine \
+  --mode-pairs-json runs/mos2/mat-pro/stage1/mode_pairs.selected.json \
+  --structure runs/mos2/mat-pro/stage1/relax/optimized_structure.scf.inp \
+  --checkpoint weights/hyff-mat-pro-weights.safetensors \
+  --output-dir runs/mos2/mat-pro/stage2
 ```
 
 默认精算 20 个完整耦合组，范围 `[-1,1]`、步长 0.5。组内伙伴扩展后，具体模式对可能超过 20 对。若使用 `--top-channels`，应在计算前确定，并在全部阶段保持一致；修改它会改变运行身份。
@@ -66,11 +58,11 @@ export NPC_STAGE2_PYTHON=.venv-ms/bin/python
 只有需要**扩大振幅窗口**时才执行：
 
 ```bash
-"$NPC_STAGE2_PYTHON" -m nonlinear_phonon_calculation.cli stage2 audit \
-  --mode-pairs-json runs/mos2/tece/stage1/mode_pairs.selected.json \
-  --structure runs/mos2/tece/stage1/relax/optimized_structure.scf.inp \
-  --checkpoint weights/mattersim-v1.0.0-5M.pth \
-  --output-dir runs/mos2/tece/stage2
+npc stage2 audit \
+  --mode-pairs-json runs/mos2/mat-pro/stage1/mode_pairs.selected.json \
+  --structure runs/mos2/mat-pro/stage1/relax/optimized_structure.scf.inp \
+  --checkpoint weights/hyff-mat-pro-weights.safetensors \
+  --output-dir runs/mos2/mat-pro/stage2
 ```
 
 Audit 对最强五个精算组扩展到 `[-2,2]`，步长仍为 0.5。它不是同窗口的 5→9 加密，也不重算 q 网格。
@@ -78,8 +70,8 @@ Audit 对最强五个精算组扩展到 `[-2,2]`，步长仍为 0.5。它不是�
 查看已保存的结果数量：
 
 ```bash
-"$NPC_STAGE2_PYTHON" -m nonlinear_phonon_calculation.cli status \
-  --output-dir runs/mos2/tece/stage2
+npc status \
+  --output-dir runs/mos2/mat-pro/stage2
 ```
 
 ## 3. 替代 Stage1 模型
@@ -103,17 +95,17 @@ npc stage1 --model equiformer-v3 \
   --output-dir runs/mos2/equiformer-v3/stage1
 ```
 
-后续仍使用 MatterSim Stage2，但必须换成**该路线自身**的模式文件和优化结构。不能把 TECE 模式文件与其他模型结构混用。
+后续接入 Stage2 时，使用**该路线自身**的模式文件和优化结构。不能把 TECE 模式文件与其他模型结构混用。
 
 ## 4. 保留已有 DFT 结构和模式
 
-第 1 步导入后得到 `runs/mos2/pbe/stage1/mode_pairs.selected.json`，可在 MatterSim 环境接入完整的 screen/refine/audit 路线：
+第 1 步导入后得到 `runs/mos2/pbe/stage1/mode_pairs.selected.json`，可在 HyFF 环境接入完整的 screen/refine/audit 路线：
 
 ```bash
 npc stage2 screen \
   --mode-pairs-json runs/mos2/pbe/stage1/mode_pairs.selected.json \
   --structure docs/reference_data/pbe_20260925/structures/mos2.scf.inp \
-  --checkpoint weights/mattersim-v1.0.0-5M.pth \
+  --checkpoint weights/hyff-mat-pro-weights.safetensors \
   --output-dir runs/mos2/pbe/stage2
 ```
 
@@ -129,7 +121,7 @@ npc stage1 --model qe-dft \
 npc stage2 reference \
   --mode-pairs-json runs/mos2/pbe/reference-stage1/mode_pairs.reference.json \
   --structure docs/reference_data/pbe_20260925/structures/mos2.scf.inp \
-  --checkpoint weights/mattersim-v1.0.0-5M.pth \
+  --checkpoint weights/hyff-mat-pro-weights.safetensors \
   --reference-results docs/reference_data/pbe_20260925/results_mos2.json \
   --output-dir runs/mos2/pbe/reference-stage2
 ```
@@ -144,18 +136,33 @@ screen/refine/audit 可按完整模式对分片。下例是两个 screen 分片�
 
 ```bash
 npc stage2 screen \
-  --mode-pairs-json runs/mos2/tece/stage1/mode_pairs.selected.json \
-  --structure runs/mos2/tece/stage1/relax/optimized_structure.scf.inp \
-  --checkpoint weights/mattersim-v1.0.0-5M.pth \
-  --output-dir runs/mos2/tece/stage2 \
+  --mode-pairs-json runs/mos2/mat-pro/stage1/mode_pairs.selected.json \
+  --structure runs/mos2/mat-pro/stage1/relax/optimized_structure.scf.inp \
+  --checkpoint weights/hyff-mat-pro-weights.safetensors \
+  --output-dir runs/mos2/mat-pro/stage2 \
   --shard-index 0 --shard-count 2
 
 npc stage2 screen \
-  --mode-pairs-json runs/mos2/tece/stage1/mode_pairs.selected.json \
-  --structure runs/mos2/tece/stage1/relax/optimized_structure.scf.inp \
-  --checkpoint weights/mattersim-v1.0.0-5M.pth \
-  --output-dir runs/mos2/tece/stage2 \
+  --mode-pairs-json runs/mos2/mat-pro/stage1/mode_pairs.selected.json \
+  --structure runs/mos2/mat-pro/stage1/relax/optimized_structure.scf.inp \
+  --checkpoint weights/hyff-mat-pro-weights.safetensors \
+  --output-dir runs/mos2/mat-pro/stage2 \
   --finalize-only
 ```
 
 Screen 尚未完成汇总时，不要开始 refine。每个分片都会加载一个模型，需据此分配内存和线程。[INSTALL.md](INSTALL.md)介绍可选 Slurm 示例；迁移旧结果前先读 [MIGRATION.md](MIGRATION.md)。
+
+## 6. 复核指定模式对与 Flash 粗筛
+
+从 Mat-Pro 的排名文件复制实际 `pair_code`，在 MatterSim 环境中复核。可重复传入 `--pair-code`，每个指定对仍用标准 5×5 网格和 13 项拟合。
+
+```bash
+npc stage2 refine --model mattersim \
+  --mode-pairs-json runs/mos2/mat-pro/stage1/mode_pairs.selected.json \
+  --structure runs/mos2/mat-pro/stage1/relax/optimized_structure.scf.inp \
+  --checkpoint weights/mattersim-v1.0.0-5M.pth \
+  --output-dir runs/mos2/mattersim-review \
+  --pair-code "$PAIR_CODE"
+```
+
+大批量粗筛可以显式选择 `--model mat-flash` 和 Flash 权重，并使用单独目录。确认候选时回到 Mat-Pro，沿用相同结构和模式；不同模型的点检查记录分别保存。复现旧 TECE→MatterSim 任务时，Stage1 显式传 `--model tece`，Stage2 每一步显式传 `--model mattersim`。

@@ -1,4 +1,4 @@
-"""Import audited DFPT modes and evaluate selected PES channels with MatterSim.
+"""Import audited DFPT modes and evaluate selected PES channels with an MLFF.
 
 This reference path preserves the DFT geometry and basis. It does not relax
 the structure or calculate DFT. Selected reference channels are evaluated
@@ -25,7 +25,7 @@ from .core import (
     load_atoms_from_qe,
 )
 from .prophet_backend import sha256_file, process_resource_metrics
-from .screening_stage2 import _write, _locked_identity
+from .screening_stage2 import _backend_identity, _locked_identity, _make_calculator, _write
 from .units import CONTRACT_VERSION, NORMALIZATION_VERSION, UNITS
 
 
@@ -262,6 +262,8 @@ def reference_identity(
     checkpoint: Path,
     reference_path: Path,
     device: str,
+    *,
+    backend: str = "mattersim",
 ) -> dict:
     from .mattersim_backend import ENERGY_ACCUMULATION
 
@@ -283,6 +285,7 @@ def reference_identity(
         "normalization_version": NORMALIZATION_VERSION,
         "energy_accumulation": ENERGY_ACCUMULATION,
         "device": device,
+        **_backend_identity(backend, checkpoint, device),
     }
 
 
@@ -294,15 +297,16 @@ def run_reference(
     output: Path,
     device: str = "cpu",
     calculator=None,
+    *,
+    backend: str = "mattersim",
 ) -> Path:
     """Evaluate exactly the existing QE coordinates; resume atom forces and energies by point."""
     import fcntl
-    from .mattersim_backend import make_mattersim_calculator
 
     started = time.perf_counter()
     payload = json.loads(pair_path.read_text())
     identity = reference_identity(
-        payload, pair_path, structure, checkpoint, reference_path, device
+        payload, pair_path, structure, checkpoint, reference_path, device, backend=backend
     )
     reference = json.loads(reference_path.read_text())
     if (
@@ -322,7 +326,7 @@ def run_reference(
         atoms = read_dft_structure(structure)
         load_started = time.perf_counter()
         if calculator is None:
-            calculator, model = make_mattersim_calculator(checkpoint, device, atoms)
+            calculator, model = _make_calculator(backend, checkpoint, device, atoms, identity)
         else:
             model = {"backend": "test_calculator"}
         loading = time.perf_counter() - load_started
@@ -387,7 +391,7 @@ def run_reference(
                     energy = float(displaced.get_potential_energy())
                     forces = displaced.get_forces(apply_constraint=False)
                     if not np.isfinite(energy) or not np.isfinite(forces).all():
-                        raise ValueError("Nonfinite MatterSim energy or force")
+                        raise ValueError("Nonfinite Stage2 energy or force")
                     saved["points"][key] = {
                         "energy_ev": energy,
                         "forces_ev_per_A": forces.tolist(),
@@ -462,11 +466,16 @@ def run_reference(
                     pair, energies, np.asarray(xs), np.asarray(ys), fit_window=2
                 )
             results.append(result)
+        model_label = {
+            "mat-pro": "Mat-Pro",
+            "mat-flash": "Mat-Flash",
+            "mattersim": "MatterSim",
+        }[backend]
         result_path = output / "reference_result.json"
         _write(
             result_path,
             {
-                "scope": "PBE DFT Stage1 + MatterSim Stage2, identical QE configurations",
+                "scope": f"PBE DFT Stage1 + {model_label} Stage2, identical QE configurations",
                 "identity": identity,
                 "units": UNITS,
                 "channels": payload["channels"],

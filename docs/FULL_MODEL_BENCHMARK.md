@@ -1,5 +1,7 @@
 # 全流程大模型与 MatterSim Stage2 对照
 
+当前默认路线为 Mat-Pro→Mat-Pro。[六材料基准](MAT_PRO_BENCHMARK.md)给出新对照与原路线的计量口径。本报告保留原结构、模式、模型和结果，供复现原比较。
+
 全流程指 TECE＋TECE、Prophet＋Prophet、EquiformerV3＋EquiformerV3。复用已有模型自行弛豫结构和匹配声子模式，仅更换 Stage2；Γ 声学模式仍排除。
 
 每材料每模型有两组任务：

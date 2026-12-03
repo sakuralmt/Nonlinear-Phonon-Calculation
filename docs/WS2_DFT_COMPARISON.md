@@ -1,5 +1,7 @@
 # WS₂：声子模式匹配、非线性耦合与 DFT 定量对照
 
+当前默认路线为 Mat-Pro→Mat-Pro。[六材料基准](MAT_PRO_BENCHMARK.md)给出新对照与原路线的计量口径。本报告保留原结构、模式、模型和结果，供复现原比较。
+
 > **历史 WS₂ PZ-LDA 对照。**
 > 当前 WS₂/MoS₂/WSe₂ GGA-PBE 数据和图表见 [PBE 参考报告](PBE_REFERENCE.md)。下文系数不是当前 PBE 标签。
 

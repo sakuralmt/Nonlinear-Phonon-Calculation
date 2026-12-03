@@ -11,7 +11,7 @@
 | TMDC 完整筛选实验 | MoSe₂、WS₂；TECE、Prophet、EquiformerV3 三条 Stage1 路线，各接 MatterSim；每组 324 个六点候选及入选精算 | 在这些材料和设置下，流程可以完成筛选、等价点检查和入选势能面计算。详见[补充验证](ACCEPTANCE.md)。 |
 | TMDC 的 DFT 比较 | MoS₂、WS₂、WSe₂ 的谐波与选定非谐模式对 | 评价已选模式的频率、耦合及势能面误差，范围见[PBE 基准](PBE_REFERENCE.md)。 |
 | 软件单元测试 | 60°/120° 晶胞表示；一、二、三原子测试结构；BN、Janus 及降低原子对称性的结构；解析势和弹簧模型 | 检查原子置换、波矢轨道、本征矢规范、简并子空间与回退逻辑。测试结构的名称不表示对该真实材料做过完整 MLFF–DFT 筛选验证。 |
-| 后续非 TMDC 研究 | h-BN、蓝磷和石墨烯的固定模式对 PES 比较，数据在独立研究记录中保存 | 提供这些方向上的 DFT、MatterSim 和 GRACE 比较；尚不足以将完整自动对称性筛选推广到其他六角材料。 |
+| 后续非 TMDC 研究 | h-BN、蓝磷和石墨烯的固定模式对 PES 比较，数据在独立研究记录中保存 | 提供这些方向上的 DFT、MatterSim、GRACE 与 Mat-Pro 比较。实验使用预选模式对；对其他六角材料的自动筛选仍需单独验证。 |
 
 表中的工作检验不同问题。例如，使用 BN 几何搭建的弹簧模型，可以检验程序在一个已知对称性模型上是否正确；真实 h-BN 势能面的等价点检查仍需使用真实计算器。
 
@@ -36,3 +36,5 @@ Detailed end-to-end validation of symmetry-reduced screening is concentrated on 
 Tests using one-, two- and three-atom cells, BN-like or Janus motifs, analytic potentials and spring Hessians check software behaviour. They are not equivalent to material-specific MLFF–DFT validation. Later fixed-pair PES comparisons for h-BN, blue phosphorus and graphene also address a narrower question than full screening equivalence.
 
 The implementation uses the atomic motif and phonon covariance to decide which spatial operations to retain, with conservative q/−q fallback where required. Other hexagonal materials have not received equally detailed screening validation.
+
+Mat-Pro 默认路线的[六材料基准](MAT_PRO_BENCHMARK.md)沿用固定模式对和原胞本征子空间匹配。非 TMDC 的五对比较没有重新搜索全部有限动量候选。

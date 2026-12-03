@@ -49,7 +49,7 @@ def write_relaxed_structure_from_qe_template(
         fields = line.split()
         fixed_flags.append(fields[4:7] if len(fields) >= 7 else [])
     for offset, (symbol, position, flags) in enumerate(
-        zip(atoms.get_chemical_symbols(), atoms.get_scaled_positions(), fixed_flags),
+        zip(atoms.get_chemical_symbols(), atoms.get_scaled_positions(wrap=False), fixed_flags),
         start=1,
     ):
         lines[atom_header + offset] = (

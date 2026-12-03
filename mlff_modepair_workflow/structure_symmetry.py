@@ -72,9 +72,9 @@ def _operations(atoms, symprec: float) -> list[Operation]:
     import spglib
 
     cell = np.asarray(atoms.cell.array)
-    scaled = np.asarray(atoms.get_scaled_positions()) % 1
+    scaled = atoms.get_scaled_positions(wrap=False)
     numbers = np.asarray(atoms.get_atomic_numbers())
-    found = spglib.get_symmetry((cell, scaled, numbers), symprec=symprec)
+    found = spglib.get_symmetry((cell, scaled % 1, numbers), symprec=symprec)
     if found is None:
         raise ValueError("Spglib could not establish atomic symmetry")
     result = []

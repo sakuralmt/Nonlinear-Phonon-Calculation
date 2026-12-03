@@ -1,5 +1,7 @@
 # Rebuild the three-material PBE/MLFF report
 
+The [Mat-Pro benchmark](../../docs/MAT_PRO_BENCHMARK.md) extends this comparison on five matched pairs per material and adds h-BN, blue phosphorus and graphene. The source here still rebuilds the original PBE report.
+
 This directory contains the portable source for the [reviewed PDF](../../output/pdf/tmd_gga_pbe_mlff_latex_report.pdf). The input data are in [docs/reference_data/pbe_20260925](../../docs/reference_data/pbe_20260925/); old LDA values under `docs/acceptance_data/` supply historical columns only. The scripts run from any working directory by finding the repository relative to their own location.
 
 Run from the repository root after installing the package dependencies and a XeLaTeX-capable TeX Live or MacTeX runtime:

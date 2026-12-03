@@ -68,3 +68,29 @@ def test_reference_rejects_invalid_shards_before_data_access(tmp_path, options):
         )
     assert error.value.code == 2
     assert not output.exists()
+
+
+def test_stage1_defaults_to_mat_pro_without_source_root(monkeypatch, tmp_path):
+    from mlff_modepair_workflow import advanced_stage1
+
+    def run(structure, checkpoint, source_root, model_name, output, **kwargs):
+        assert source_root is None
+        assert model_name == "mat-pro"
+        assert (kwargs["mesh_n"], kwargs["step"], kwargs["convergence_step"]) == (6, 0.01, 0.005)
+        return (output / "mode_pairs.selected.json",)
+
+    monkeypatch.setattr(advanced_stage1, "run_advanced_stage1", run)
+    assert main([
+        "stage1", "--structure", str(tmp_path / "input.scf.inp"),
+        "--checkpoint", str(tmp_path / "hyff.safetensors"),
+        "--output-dir", str(tmp_path / "run"),
+    ]) == 0
+
+
+def test_hyff_rejects_swapped_weights_before_loading(tmp_path):
+    from mlff_modepair_workflow.hyff_backend import hyff_identity
+
+    path = tmp_path / "fake.safetensors"
+    path.write_bytes(b"not approved weights")
+    with pytest.raises(ValueError, match="checkpoint SHA256 mismatch"):
+        hyff_identity("mat-pro", path, "cpu")

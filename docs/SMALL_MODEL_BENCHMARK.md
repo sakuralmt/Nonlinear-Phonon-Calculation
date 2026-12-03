@@ -1,5 +1,7 @@
 # Small Stage2 models on identical PBE configurations
 
+当前默认路线为 Mat-Pro→Mat-Pro。[六材料基准](MAT_PRO_BENCHMARK.md)给出新对照与原路线的计量口径。本报告保留原结构、模式、模型和结果，供复现原比较。
+
 This diagnostic reuses existing QE PBE relaxed structures, DFPT modes, energies and forces. It adds **no DFT jobs, relaxation, MD or new Stage1**. GRACE-1L-OAM, Eqnorm MPtrj and DPA-3.1-3M-FT were shortlisted from the archived single-channel MoS2 comparison. That older screen is under `docs/reference_data/pbe_20260925/historical_small_model_screen/`; its reference and timing are not interchangeable with the new PBE benchmark.
 
 The new benchmark covers five selected channels in each of WS2, MoS2 and WSe2: 181 configurations per material/model, 1,629 total. The leading channel uses 9×9 over ±2 Å√amu; the other four use central 5×5 over ±1. All central derivatives use the same 13-column fit. Raw energies, forces, manifest/structure/checkpoint hashes, repeat-inference and finite-difference preflights are published. `small_model_assets.py` independently refits the arrays and checks that modes/grids equal the previously audited fixed-PBE TECE diagnostic.

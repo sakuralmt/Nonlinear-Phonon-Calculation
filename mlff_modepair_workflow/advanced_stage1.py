@@ -1,4 +1,4 @@
-"""Isolated ASE Stage1 adapters for pinned TECE and EquiformerV3 models."""
+"""Isolated ASE Stage1 adapters for Mat-Pro, TECE and EquiformerV3."""
 
 from __future__ import annotations
 
@@ -102,8 +102,14 @@ def _check_source(model_name: str, source_root: Path) -> dict:
 
 
 def make_advanced_calculator(
-    model_name: str, checkpoint: Path, device: str, source_root: Path
+    model_name: str, checkpoint: Path, device: str, source_root: Path | None
 ):
+    if model_name == "mat-pro":
+        from .hyff_backend import make_hyff_calculator
+
+        return make_hyff_calculator(model_name, checkpoint, device)
+    if source_root is None:
+        raise ValueError("TECE and EquiformerV3 need a pinned source root")
     if model_name not in MODEL_SOURCES:
         raise ValueError(f"Unknown advanced Stage1 model: {model_name}")
     if device not in {"cpu", "cuda"}:
@@ -243,6 +249,13 @@ def _ensure_run_identity(
         "checkpoint_sha256": model_meta["checkpoint_sha256"],
         "source_tree_sha256": model_meta.get("verified_source_tree_sha256"),
     }
+    if model_name == "mat-pro":
+        identity.update(
+            hyff_runtime=model_meta["hyff_runtime"],
+            torch_runtime=model_meta["torch_runtime"],
+            device=model_meta["device"],
+            engine=model_meta["engine"],
+        )
     if phonon_engine != "custom":
         identity["phonon_engine"] = phonon_engine
         identity["phonopy_asr"] = phonopy_asr
@@ -272,7 +285,7 @@ def _ensure_run_identity(
 def run_advanced_stage1(
     structure: Path,
     checkpoint: Path,
-    source_root: Path,
+    source_root: Path | None,
     model_name: str,
     output_dir: Path,
     *,
@@ -516,8 +529,8 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--structure", type=Path, required=True)
     parser.add_argument("--checkpoint", type=Path, required=True)
-    parser.add_argument("--source-root", type=Path, required=True)
-    parser.add_argument("--model", choices=sorted(MODEL_SOURCES), required=True)
+    parser.add_argument("--source-root", type=Path)
+    parser.add_argument("--model", choices=sorted([*MODEL_SOURCES, "mat-pro"]), required=True)
     parser.add_argument("--output-dir", type=Path, required=True)
     parser.add_argument("--device", choices=["cpu", "cuda"], default="cuda")
     parser.add_argument("--mesh-n", type=int, default=6)

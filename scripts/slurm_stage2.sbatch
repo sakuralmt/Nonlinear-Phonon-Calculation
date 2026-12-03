@@ -8,9 +8,9 @@
 #SBATCH --time=04:00:00
 set -euo pipefail
 
-: "${NPC_PYTHON:?Absolute Python path of the MatterSim environment}"
+: "${NPC_PYTHON:?Absolute Python path of the chosen model environment}"
 : "${NPC_RUN:?Run directory containing stage1 and stage2}"
-: "${NPC_CHECKPOINT:?Pinned MatterSim checkpoint}"
+: "${NPC_CHECKPOINT:?Pinned checkpoint for NPC_MODEL}"
 workers=${NPC_WORKERS:-4}
 cores=${SLURM_CPUS_PER_TASK:-16}
 if (( workers < 1 || workers > cores )); then
@@ -21,9 +21,10 @@ export OMP_NUM_THREADS=$(( cores / workers ))
 export MKL_NUM_THREADS=$OMP_NUM_THREADS
 export OPENBLAS_NUM_THREADS=1
 top=${NPC_TOP_CHANNELS:-20}
+model=${NPC_MODEL:-mat-pro}
 common=(--mode-pairs-json "$NPC_RUN/stage1/mode_pairs.selected.json"
   --structure "$NPC_RUN/stage1/relax/optimized_structure.scf.inp"
-  --checkpoint "$NPC_CHECKPOINT" --output-dir "$NPC_RUN/stage2"
+  --model "$model" --checkpoint "$NPC_CHECKPOINT" --output-dir "$NPC_RUN/stage2"
   --device cpu --top-channels "$top")
 mkdir -p "$NPC_RUN/logs"
 for phase in screen refine audit; do

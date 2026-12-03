@@ -17,6 +17,7 @@ from pathlib import Path
 
 import numpy as np
 from ase.io.espresso import read_espresso_in, read_fortran_namelist
+from ase.io.espresso import units as qe_units
 
 from .core import (
     ModePairFrozenPhononBuilder,
@@ -38,23 +39,30 @@ def read_dft_structure(path: Path):
         data, _ = read_fortran_namelist(io.StringIO(text))
         system = data.get("system", {})
         if system.get("ibrav") == 4:
-            from ase.units import Bohr
-
-            if "celldm(1)" in system:
-                a = float(system["celldm(1)"]) * Bohr
-                c = a * float(system["celldm(3)"])
+            alat_in_bohr = system.get("celldm(1)")
+            if alat_in_bohr is not None:
+                a = float(alat_in_bohr)
+                c_over_a = float(system["celldm(3)"])
             else:
-                a, c = float(system["a"]), float(system["c"])
+                a = float(system["a"]) / qe_units["Bohr"]
+                c = float(system["c"]) / qe_units["Bohr"]
+                c_over_a = c / a if a else math.nan
             if (
-                not np.isfinite([a, c]).all()
-                or min(a, c) <= 0
+                not np.isfinite([a, c_over_a]).all()
+                or min(a, c_over_a) <= 0
                 or "CELL_PARAMETERS" in text.upper()
             ):
                 raise ValueError("Invalid or conflicting hexagonal QE cell")
-            text = re.sub(r"\bibrav\s*=\s*4\b", "ibrav=0", text, flags=re.I)
+            # ASE versions differ on whether they recognize A after namelist
+            # keys have been normalized to lowercase. Pass the equivalent
+            # celldm(1) to the in-memory parser; it takes precedence over A.
+            cell_header = "ibrav=0"
+            if alat_in_bohr is None:
+                cell_header += f", celldm(1)={a:.16g}"
+            text = re.sub(r"\bibrav\s*=\s*4\b", cell_header, text, flags=re.I)
             text += (
-                f"\nCELL_PARAMETERS angstrom\n{a:.16g} 0 0\n"
-                f"{-a/2:.16g} {a*math.sqrt(3)/2:.16g} 0\n0 0 {c:.16g}\n"
+                "\nCELL_PARAMETERS alat\n1 0 0\n"
+                f"-0.5 {math.sqrt(3)/2:.16g} 0\n0 0 {c_over_a:.16g}\n"
             )
         atoms = read_espresso_in(io.StringIO(text))
     atoms.set_constraint()

@@ -25,3 +25,12 @@ def test_dft_quick_start_preserves_the_imported_hexagonal_cell():
     atoms = read_dft_structure(DATA / "structures/mos2.scf.inp")
     assert atoms.get_chemical_formula() == "MoS2"
     np.testing.assert_allclose(atoms.cell.lengths(), [3.183252423] * 2 + [18.104741573])
+
+
+
+def test_mat_pro_example_matches_original_dft_geometry():
+    original = read_dft_structure(DATA / "structures/mos2.scf.inp")
+    explicit = load_atoms_from_qe(DATA / "structures/mos2.explicit-cell.scf.inp")
+    assert explicit.get_chemical_symbols() == original.get_chemical_symbols()
+    np.testing.assert_allclose(explicit.cell.array, original.cell.array, atol=1e-12)
+    np.testing.assert_allclose(explicit.positions, original.positions, atol=1e-12)

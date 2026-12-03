@@ -49,7 +49,7 @@ This example starts from the bundled `ibrav=0` MoS₂ geometry. Both stages run 
 
 ```bash
 npc stage1 \
-  --structure docs/reference_data/pbe_20260925/structures/mos2.scf.inp \
+  --structure docs/reference_data/pbe_20260925/structures/mos2.explicit-cell.scf.inp \
   --checkpoint weights/hyff-mat-pro-weights.safetensors \
   --output-dir runs/mos2/mat-pro/stage1
 

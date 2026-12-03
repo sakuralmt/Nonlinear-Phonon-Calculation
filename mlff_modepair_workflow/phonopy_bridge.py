@@ -50,7 +50,9 @@ def supercell_index(phonon, mesh_n: int) -> tuple[np.ndarray, np.ndarray]:
     """Map each Phonopy supercell atom to (primitive atom, lattice replica)."""
     primitive = phonon.unitcell
     scaled = np.asarray(phonon.supercell.scaled_positions) % 1
-    basis = np.asarray(primitive.scaled_positions) % 1
+    # ASE repeats the as-supplied primitive representatives. Taking each
+    # basis point modulo one here can change its replica and Bloch phase.
+    basis = np.asarray(primitive.scaled_positions)
     factors = np.array([mesh_n, mesh_n, 1])
     atom_index = np.empty(len(scaled), dtype=int)
     shift = np.empty((len(scaled), 3), dtype=int)
@@ -212,7 +214,7 @@ def phonons_from_phonopy(primitive: Atoms, phi: np.ndarray, mesh_n: int):
     )
     phonon.run_qpoints(qpoints, with_eigenvectors=True)
     results = phonon.get_qpoints_dict()
-    basis = np.asarray(phonon.unitcell.scaled_positions) % 1
+    basis = np.asarray(phonon.unitcell.scaled_positions)
     records = []
     for iq, q in enumerate(qpoints):
         freqs = np.asarray(results["frequencies"][iq])

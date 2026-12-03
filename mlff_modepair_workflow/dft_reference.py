@@ -1,4 +1,4 @@
-"""Import audited DFPT modes and evaluate selected PES channels with MatterSim.
+"""Import audited DFPT modes and evaluate selected PES channels with an MLFF.
 
 This reference path preserves the DFT geometry and basis. It does not relax
 the structure or calculate DFT. Selected reference channels are evaluated
@@ -17,6 +17,7 @@ from pathlib import Path
 
 import numpy as np
 from ase.io.espresso import read_espresso_in, read_fortran_namelist
+from ase.io.espresso import units as qe_units
 
 from .core import (
     ModePairFrozenPhononBuilder,
@@ -25,7 +26,7 @@ from .core import (
     load_atoms_from_qe,
 )
 from .prophet_backend import sha256_file, process_resource_metrics
-from .screening_stage2 import _write, _locked_identity
+from .screening_stage2 import _backend_identity, _locked_identity, _make_calculator, _write
 from .units import CONTRACT_VERSION, NORMALIZATION_VERSION, UNITS
 
 
@@ -38,23 +39,30 @@ def read_dft_structure(path: Path):
         data, _ = read_fortran_namelist(io.StringIO(text))
         system = data.get("system", {})
         if system.get("ibrav") == 4:
-            from ase.units import Bohr
-
-            if "celldm(1)" in system:
-                a = float(system["celldm(1)"]) * Bohr
-                c = a * float(system["celldm(3)"])
+            alat_in_bohr = system.get("celldm(1)")
+            if alat_in_bohr is not None:
+                a = float(alat_in_bohr)
+                c_over_a = float(system["celldm(3)"])
             else:
-                a, c = float(system["a"]), float(system["c"])
+                a = float(system["a"]) / qe_units["Bohr"]
+                c = float(system["c"]) / qe_units["Bohr"]
+                c_over_a = c / a if a else math.nan
             if (
-                not np.isfinite([a, c]).all()
-                or min(a, c) <= 0
+                not np.isfinite([a, c_over_a]).all()
+                or min(a, c_over_a) <= 0
                 or "CELL_PARAMETERS" in text.upper()
             ):
                 raise ValueError("Invalid or conflicting hexagonal QE cell")
-            text = re.sub(r"\bibrav\s*=\s*4\b", "ibrav=0", text, flags=re.I)
+            # ASE versions differ on whether they recognize A after namelist
+            # keys have been normalized to lowercase. Pass the equivalent
+            # celldm(1) to the in-memory parser; it takes precedence over A.
+            cell_header = "ibrav=0"
+            if alat_in_bohr is None:
+                cell_header += f", celldm(1)={a:.16g}"
+            text = re.sub(r"\bibrav\s*=\s*4\b", cell_header, text, flags=re.I)
             text += (
-                f"\nCELL_PARAMETERS angstrom\n{a:.16g} 0 0\n"
-                f"{-a/2:.16g} {a*math.sqrt(3)/2:.16g} 0\n0 0 {c:.16g}\n"
+                "\nCELL_PARAMETERS alat\n1 0 0\n"
+                f"-0.5 {math.sqrt(3)/2:.16g} 0\n0 0 {c_over_a:.16g}\n"
             )
         atoms = read_espresso_in(io.StringIO(text))
     atoms.set_constraint()
@@ -262,6 +270,8 @@ def reference_identity(
     checkpoint: Path,
     reference_path: Path,
     device: str,
+    *,
+    backend: str = "mattersim",
 ) -> dict:
     from .mattersim_backend import ENERGY_ACCUMULATION
 
@@ -283,6 +293,7 @@ def reference_identity(
         "normalization_version": NORMALIZATION_VERSION,
         "energy_accumulation": ENERGY_ACCUMULATION,
         "device": device,
+        **_backend_identity(backend, checkpoint, device),
     }
 
 
@@ -294,15 +305,16 @@ def run_reference(
     output: Path,
     device: str = "cpu",
     calculator=None,
+    *,
+    backend: str = "mattersim",
 ) -> Path:
     """Evaluate exactly the existing QE coordinates; resume atom forces and energies by point."""
     import fcntl
-    from .mattersim_backend import make_mattersim_calculator
 
     started = time.perf_counter()
     payload = json.loads(pair_path.read_text())
     identity = reference_identity(
-        payload, pair_path, structure, checkpoint, reference_path, device
+        payload, pair_path, structure, checkpoint, reference_path, device, backend=backend
     )
     reference = json.loads(reference_path.read_text())
     if (
@@ -322,7 +334,7 @@ def run_reference(
         atoms = read_dft_structure(structure)
         load_started = time.perf_counter()
         if calculator is None:
-            calculator, model = make_mattersim_calculator(checkpoint, device, atoms)
+            calculator, model = _make_calculator(backend, checkpoint, device, atoms, identity)
         else:
             model = {"backend": "test_calculator"}
         loading = time.perf_counter() - load_started
@@ -387,7 +399,7 @@ def run_reference(
                     energy = float(displaced.get_potential_energy())
                     forces = displaced.get_forces(apply_constraint=False)
                     if not np.isfinite(energy) or not np.isfinite(forces).all():
-                        raise ValueError("Nonfinite MatterSim energy or force")
+                        raise ValueError("Nonfinite Stage2 energy or force")
                     saved["points"][key] = {
                         "energy_ev": energy,
                         "forces_ev_per_A": forces.tolist(),
@@ -462,11 +474,16 @@ def run_reference(
                     pair, energies, np.asarray(xs), np.asarray(ys), fit_window=2
                 )
             results.append(result)
+        model_label = {
+            "mat-pro": "Mat-Pro",
+            "mat-flash": "Mat-Flash",
+            "mattersim": "MatterSim",
+        }[backend]
         result_path = output / "reference_result.json"
         _write(
             result_path,
             {
-                "scope": "PBE DFT Stage1 + MatterSim Stage2, identical QE configurations",
+                "scope": f"PBE DFT Stage1 + {model_label} Stage2, identical QE configurations",
                 "identity": identity,
                 "units": UNITS,
                 "channels": payload["channels"],

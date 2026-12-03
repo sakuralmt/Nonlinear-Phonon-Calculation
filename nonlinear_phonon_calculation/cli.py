@@ -10,6 +10,7 @@ from pathlib import Path
 from . import __version__
 
 STAGE1_MODELS = {
+    "mat-pro": "mat-pro",
     "qe-dft": "qe-dfpt",
     "tece": "tece-oam-rra-1.0",
     "prophet": "prophet",
@@ -24,7 +25,7 @@ def main(argv=None) -> int:
     stage1 = commands.add_parser(
         "stage1", help="Phonopy modes and complete Gamma-q candidates"
     )
-    stage1.add_argument("--model", choices=sorted(STAGE1_MODELS), default="tece")
+    stage1.add_argument("--model", choices=sorted(STAGE1_MODELS), default="mat-pro")
     stage1.add_argument("--structure", type=Path, required=True)
     stage1.add_argument("--checkpoint", type=Path)
     stage1.add_argument(
@@ -46,7 +47,7 @@ def main(argv=None) -> int:
     stage1.add_argument("--step", type=float, default=0.01)
     stage1.add_argument("--convergence-step", type=float, default=0.005)
     stage1.add_argument("--gamma-degeneracy-thz", type=float, default=0.01)
-    stage2 = commands.add_parser("stage2", help="Checkpointed MatterSim PES screening")
+    stage2 = commands.add_parser("stage2", help="Mat-Pro PES screening, fitting and selected-pair review")
     stage2.add_argument("phase", choices=["screen", "refine", "audit", "reference"])
     stage2.add_argument(
         "--reference-results",
@@ -56,6 +57,13 @@ def main(argv=None) -> int:
     stage2.add_argument("--mode-pairs-json", type=Path, required=True)
     stage2.add_argument("--structure", type=Path, required=True)
     stage2.add_argument("--checkpoint", type=Path, required=True)
+    stage2.add_argument(
+        "--model", choices=["mat-pro", "mat-flash", "mattersim"], default="mat-pro"
+    )
+    stage2.add_argument(
+        "--pair-code", action="append", default=[],
+        help="For refine, use this Stage1 pair without a screen; repeat for several pairs",
+    )
     stage2.add_argument("--output-dir", type=Path, required=True)
     stage2.add_argument("--device", choices=["cpu", "cuda"], default="cpu")
     stage2.add_argument("--top-channels", type=int, default=20)
@@ -119,7 +127,7 @@ def main(argv=None) -> int:
         else:
             from mlff_modepair_workflow.advanced_stage1 import run_advanced_stage1
 
-            if args.source_root is None:
+            if args.model != "mat-pro" and args.source_root is None:
                 parser.error("TECE and EquiformerV3 need --source-root")
             output = run_advanced_stage1(
                 args.structure,
@@ -142,6 +150,8 @@ def main(argv=None) -> int:
             or not 0 <= args.shard_index < args.shard_count
         ):
             parser.error("Invalid top-channels or shard assignment")
+        if args.pair_code and args.phase != "refine":
+            parser.error("--pair-code only applies to refine")
         if args.phase == "reference":
             from mlff_modepair_workflow.dft_reference import run_reference
 
@@ -159,6 +169,7 @@ def main(argv=None) -> int:
                     args.reference_results,
                     args.output_dir,
                     args.device,
+                    backend=args.model,
                 )
             )
             return 0
@@ -166,6 +177,8 @@ def main(argv=None) -> int:
 
         forwarded = [
             args.phase,
+            "--model",
+            args.model,
             "--mode-pairs-json",
             str(args.mode_pairs_json),
             "--structure",
@@ -183,6 +196,8 @@ def main(argv=None) -> int:
             "--shard-count",
             str(args.shard_count),
         ]
+        for code in args.pair_code:
+            forwarded.extend(["--pair-code", code])
         if args.finalize_only:
             forwarded.append("--finalize-only")
         return stage2_main(forwarded)

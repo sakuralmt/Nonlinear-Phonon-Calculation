@@ -40,7 +40,7 @@ Phonopy 2.38 的平移及指标交换求和修正后，六组平移残差为 6.0
 | equiformer-v3 | mose2 | 0.000463 | 36 |
 | equiformer-v3 | ws2 | 0.000490 | 36 |
 
-TECE、Equiformer 的步长敏感性明显小于 Prophet；Prophet 只复核 Γ 和每个轨道代表点。该结果支持默认 TECE，但并不是 DFT 精度排名。Γ 简并分量以整体范数处理；有限 q 简并支保留基底相关标记并扩展伙伴，这些对角投影不等于完整简并耦合张量不变量。
+TECE、Equiformer 的步长敏感性明显小于 Prophet；Prophet 只复核 Γ 和每个轨道代表点。这项结果用于当时的 TECE 默认选择，衡量的是步长敏感性。新默认路线的 DFT 比较见 [Mat-Pro 基准](MAT_PRO_BENCHMARK.md)。Γ 简并分量以整体范数处理；有限 q 简并支保留基底相关标记并扩展伙伴，这些对角投影不等于完整简并耦合张量不变量。
 
 ## 不同 Stage1 的匹配比较
 

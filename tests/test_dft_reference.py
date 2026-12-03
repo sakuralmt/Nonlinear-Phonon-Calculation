@@ -73,7 +73,8 @@ def test_import_rejects_unmatched_mode_and_unit_contract(tmp_path):
         )
 
 
-def test_shared_stage2_screen_accepts_dft_geometry(monkeypatch, tmp_path):
+@pytest.mark.parametrize("model", [None, "mat-flash", "mattersim"])
+def test_shared_stage2_screen_accepts_dft_geometry(monkeypatch, tmp_path, model):
     from nonlinear_phonon_calculation.cli import main
     from mlff_modepair_workflow import screening_stage2
 
@@ -83,16 +84,30 @@ def test_shared_stage2_screen_accepts_dft_geometry(monkeypatch, tmp_path):
     )
     checkpoint = tmp_path / "model.pth"
     checkpoint.write_bytes(b"test model")
+    from mlff_modepair_workflow import hyff_backend
+
+    loaded = []
+    def fake_mattersim(*args):
+        loaded.append("mattersim")
+        return FailingEnergy(), {}
+
+    def fake_hyff(model, checkpoint, device, *, expected):
+        assert expected["backend"] == model
+        loaded.append(model)
+        return FailingEnergy(), {}
+
+    monkeypatch.setattr(screening_stage2, "make_mattersim_calculator", fake_mattersim)
+    monkeypatch.setattr(hyff_backend, "make_hyff_calculator", fake_hyff)
     monkeypatch.setattr(
-        screening_stage2,
-        "make_mattersim_calculator",
-        lambda *args: (FailingEnergy(), {}),
+        hyff_backend, "hyff_identity",
+        lambda backend, *_: {"backend": backend, "energy_accumulation": "test"},
     )
     assert (
         main(
             [
                 "stage2",
                 "screen",
+                *(["--model", model] if model else []),
                 "--mode-pairs-json",
                 str(path),
                 "--structure",
@@ -112,6 +127,7 @@ def test_shared_stage2_screen_accepts_dft_geometry(monkeypatch, tmp_path):
     points = list((tmp_path / "stage2/pairs").glob("*/points.json"))
     assert len(points) == 1
     assert len(json.loads(points[0].read_text())["energies_ev"]) == 6
+    assert loaded == [model or "mat-pro"]
 
 
 class FailingEnergy(Calculator):
@@ -178,3 +194,34 @@ def test_reference_resumes_forces_and_rejects_changed_inputs(tmp_path):
         run_reference(
             pairs, structure, checkpoint, reference_path, root, calculator=repeat
         )
+
+
+def test_targeted_refinement_calculates_only_requested_pair(monkeypatch, tmp_path):
+    from mlff_modepair_workflow import screening_stage2
+    from nonlinear_phonon_calculation.cli import main
+
+    structure = DATA / "structures/mos2.scf.inp"
+    path = import_dft_stage1(
+        structure, DATA / "qe_phonon_dataset_mos2.json", None, tmp_path / "stage1"
+    )
+    pairs = json.loads(path.read_text())["pairs"]
+    checkpoint = tmp_path / "model.pth"
+    checkpoint.write_bytes(b"test model")
+    calc = FailingEnergy()
+    monkeypatch.setattr(screening_stage2, "make_mattersim_calculator", lambda *_: (calc, {}))
+    out = tmp_path / "review"
+    command = [
+        "stage2", "refine", "--model", "mattersim", "--mode-pairs-json", str(path),
+        "--structure", str(structure), "--checkpoint", str(checkpoint),
+        "--output-dir", str(out), "--pair-code", pairs[0]["pair_code"],
+    ]
+    assert main(command) == 0
+    assert main(command) == 0
+    assert calc.calls == 25
+    ranking = json.loads((out / "refine_ranking.json").read_text())
+    assert ranking["pair_count"] == 1
+    assert ranking["pairs"][0]["pair_code"] == pairs[0]["pair_code"]
+    assert not (out / "screen_ranking.json").exists()
+    with pytest.raises(ValueError, match="different inputs"):
+        main([*command[:-1], pairs[1]["pair_code"]])
+    assert calc.calls == 25

@@ -1,5 +1,7 @@
 # GGA-PBE reference for WS₂, MoS₂ and WSe₂
 
+当前默认路线为 Mat-Pro→Mat-Pro。[六材料基准](MAT_PRO_BENCHMARK.md)给出新对照与原路线的计量口径。本报告保留原结构、模式、模型和结果，供复现原比较。
+
 This is the **current DFT comparison** for the public TECE/Prophet/EquiformerV3 Stage1 + MatterSim Stage2 workflow. The old PZ-LDA [MoS₂/WSe₂ comparison](MODEL_DFT_COMPARISON.md) and [WS₂ supplement](WS2_DFT_COMPARISON.md) remain historical records, not the reference used below. The [31-page illustrated report](../output/pdf/tmd_gga_pbe_mlff_latex_report.pdf) contains the complete per-channel tables, phonon and PES figures, residuals, convergence checks and measured cost.
 
 ## Scope and provenance

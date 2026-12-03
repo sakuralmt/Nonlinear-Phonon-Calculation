@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.1.0 — 2026-12-03
+
+- Use HyFF Mat-Pro V1.5 throughout the default workflow, from relaxation and finite-displacement phonons through PES fitting.
+- Add an explicit MatterSim review for one or more named mode pairs and an optional Mat-Flash Stage2 backend. Record the HyFF weight and runtime identity before reusing any saved point.
+- Preserve atom representatives across a periodic cell boundary when converting relaxed structures, mapping the Phonopy supercell and assigning Bloch phases.
+- Preserve the lattice scale of archived hexagonal QE inputs when adapting them for ASE.
+- Keep the existing screening scores, grid sizes, mode normalization, fitting procedure and scientific thresholds. See [the six-material comparison](docs/MAT_PRO_BENCHMARK.md).
+
 ## 1.0.4 — 2026-10-29
 
 This maintenance release hardens invalid-input handling and repairs source-distribution reproducibility. It preserves the scientific algorithms and the v5 data contract used in 1.0.3.

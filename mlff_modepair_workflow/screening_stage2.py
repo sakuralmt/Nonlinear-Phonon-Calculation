@@ -1,4 +1,4 @@
-"""Checkpointed MatterSim six-point screen and selected 5x5/9x9 PES fits."""
+"""Checkpointed six-point screen and selected 5x5/9x9 PES fits."""
 
 from __future__ import annotations
 
@@ -61,9 +61,16 @@ def _proxy(points: dict) -> float:
 
 
 def _identity(
-    pair_path: Path, structure: Path, checkpoint: Path, top_channels: int
+    pair_path: Path,
+    structure: Path,
+    checkpoint: Path,
+    top_channels: int,
+    *,
+    backend: str = "mattersim",
+    device: str = "cpu",
+    pair_codes: tuple[str, ...] = (),
 ) -> dict:
-    return {
+    identity = {
         "contract_version": CONTRACT_VERSION,
         "normalization_version": NORMALIZATION_VERSION,
         "mode_pairs_sha256": sha256_file(pair_path),
@@ -75,6 +82,34 @@ def _identity(
         "center_fit_window": 1.0,
         "axis": AXIS.tolist(),
     }
+    identity.update(_backend_identity(backend, checkpoint, device))
+    if pair_codes:
+        identity["explicit_pair_codes"] = sorted(pair_codes)
+    return identity
+
+
+def _backend_identity(backend: str, checkpoint: Path, device: str) -> dict:
+    if backend == "mattersim":
+        # Keep the byte-compatible v1.0.4 MatterSim identity for resumptions.
+        return {}
+    from .hyff_backend import hyff_identity
+
+    runtime = hyff_identity(backend, checkpoint, device)
+    return {
+        "backend": backend,
+        "hyff": runtime,
+        "energy_accumulation": runtime["energy_accumulation"],
+    }
+
+
+def _make_calculator(
+    backend: str, checkpoint: Path, device: str, primitive, identity: dict
+):
+    if backend == "mattersim":
+        return make_mattersim_calculator(checkpoint, device, primitive)
+    from .hyff_backend import make_hyff_calculator
+
+    return make_hyff_calculator(backend, checkpoint, device, expected=identity["hyff"])
 
 
 def validate_relaxed_stage1(payload: dict, structure: Path) -> None:
@@ -199,7 +234,7 @@ def _calculate(
             energy = float(atoms.get_potential_energy())
             if not np.isfinite(energy):
                 raise ValueError(
-                    f"Nonfinite MatterSim energy for {pair['pair_code']} at {key}"
+                    f"Nonfinite Stage2 energy for {pair['pair_code']} at {key}"
                 )
             state["energies_ev"][key] = energy
             state["elapsed_seconds"] += time.perf_counter() - started
@@ -228,6 +263,16 @@ def _states(
 
 
 def _selection(root: Path, payload: dict, identity: dict, top_channels: int) -> dict:
+    if codes := identity.get("explicit_pair_codes"):
+        selected = set(codes)
+        return {
+            "pair_codes": codes,
+            "channels": [
+                row
+                for row in payload["equivalent_pair_channels"]["channels"]
+                if set(row["pair_codes"]) <= selected
+            ],
+        }
     path = root / "screen_ranking.json"
     if not path.is_file():
         raise ValueError("Complete screen ranking is required before refinement")
@@ -417,6 +462,10 @@ def main(argv=None) -> int:
     parser.add_argument("--mode-pairs-json", type=Path, required=True)
     parser.add_argument("--structure", type=Path, required=True)
     parser.add_argument("--checkpoint", type=Path, required=True)
+    parser.add_argument(
+        "--model", choices=["mat-pro", "mat-flash", "mattersim"], default="mat-pro"
+    )
+    parser.add_argument("--pair-code", action="append", default=[])
     parser.add_argument("--output-dir", type=Path, required=True)
     parser.add_argument("--device", choices=["cpu", "cuda"], default="cpu")
     parser.add_argument("--top-channels", type=int, default=20)
@@ -430,6 +479,8 @@ def main(argv=None) -> int:
         or not 0 <= args.shard_index < args.shard_count
     ):
         parser.error("Invalid top-channels or shard assignment")
+    if args.pair_code and args.phase != "refine":
+        parser.error("--pair-code only applies to refine")
     pair_path, structure, checkpoint = (
         path.resolve()
         for path in (args.mode_pairs_json, args.structure, args.checkpoint)
@@ -441,17 +492,29 @@ def main(argv=None) -> int:
     ):
         raise ValueError("Stage2 requires the optical-Gamma v5 mode-pair contract")
     validate_relaxed_stage1(payload, structure)
-    identity = _identity(pair_path, structure, checkpoint, args.top_channels)
+    pairs = payload["pairs"]
+    if not pairs:
+        raise ValueError("This primitive cell has no Gamma optical modes to screen")
+    known = {pair["pair_code"] for pair in pairs}
+    if len(known) != len(pairs):
+        raise ValueError("Repeated Stage1 mode-pair code")
+    requested = set(args.pair_code)
+    if len(requested) != len(args.pair_code) or requested - known:
+        raise ValueError("Explicit refinement needs distinct, known Stage1 pair codes")
+    identity = _identity(
+        pair_path,
+        structure,
+        checkpoint,
+        args.top_channels,
+        backend=args.model,
+        device=args.device,
+        pair_codes=tuple(requested),
+    )
     root = args.output_dir.resolve()
     _locked_identity(root, identity)
     if args.finalize_only:
         print(finalize(root, payload, identity, args.phase, args.top_channels))
         return 0
-    pairs = payload["pairs"]
-    if not pairs:
-        raise ValueError("This primitive cell has no Gamma optical modes to screen")
-    if len({pair["pair_code"] for pair in pairs}) != len(pairs):
-        raise ValueError("Repeated Stage1 mode-pair code")
     if args.phase == "screen":
         selected, coordinates = pairs, SIX
     else:
@@ -475,7 +538,7 @@ def main(argv=None) -> int:
         primitive = read_dft_structure(structure)
     else:
         primitive = load_atoms_from_qe(structure)
-    calc, _ = make_mattersim_calculator(checkpoint, args.device, primitive)
+    calc, _ = _make_calculator(args.model, checkpoint, args.device, primitive, identity)
     loading_seconds = time.perf_counter() - worker_started
     done = 0
     for index, pair in enumerate(selected):

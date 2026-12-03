@@ -26,39 +26,31 @@ npc stage1 --model qe-dft \
 
 Use a new output directory for an independent experiment. Importing a geometry file alone cannot create DFT phonon eigenvectors.
 
-## 2. Default TECE + MatterSim route
+## 2. Default Mat-Pro workflow
 
-First prepare the pinned sources, weights and environments in [INSTALL.md](INSTALL.md). Set the actual interpreters for the two stages:
+Prepare the HyFF environment and the Mat-Pro weights as described in [INSTALL.md](INSTALL.md).
 
 ```bash
-export NPC_STAGE1_PYTHON=.venv-tece/bin/python
-export NPC_STAGE2_PYTHON=.venv-ms/bin/python
+npc stage1 \
+  --structure docs/reference_data/pbe_20260925/structures/mos2.explicit-cell.scf.inp \
+  --checkpoint weights/hyff-mat-pro-weights.safetensors \
+  --output-dir runs/mos2/mat-pro/stage1
 ```
 
-The following Stage1 command performs a real constrained relaxation and harmonic calculation; it is not an installation smoke test:
+Use the same checkpoint for screening and refinement.
 
 ```bash
-"$NPC_STAGE1_PYTHON" -m nonlinear_phonon_calculation.cli stage1 --model tece \
-  --structure docs/reference_data/pbe_20260925/full_model_structures/mos2-tece.scf.inp \
-  --checkpoint weights/TECE-OAM-RRA-1.0.pt \
-  --source-root model-sources/tace \
-  --output-dir runs/mos2/tece/stage1
-```
+npc stage2 screen \
+  --mode-pairs-json runs/mos2/mat-pro/stage1/mode_pairs.selected.json \
+  --structure runs/mos2/mat-pro/stage1/relax/optimized_structure.scf.inp \
+  --checkpoint weights/hyff-mat-pro-weights.safetensors \
+  --output-dir runs/mos2/mat-pro/stage2
 
-Then run screen and refine in the MatterSim environment:
-
-```bash
-"$NPC_STAGE2_PYTHON" -m nonlinear_phonon_calculation.cli stage2 screen \
-  --mode-pairs-json runs/mos2/tece/stage1/mode_pairs.selected.json \
-  --structure runs/mos2/tece/stage1/relax/optimized_structure.scf.inp \
-  --checkpoint weights/mattersim-v1.0.0-5M.pth \
-  --output-dir runs/mos2/tece/stage2
-
-"$NPC_STAGE2_PYTHON" -m nonlinear_phonon_calculation.cli stage2 refine \
-  --mode-pairs-json runs/mos2/tece/stage1/mode_pairs.selected.json \
-  --structure runs/mos2/tece/stage1/relax/optimized_structure.scf.inp \
-  --checkpoint weights/mattersim-v1.0.0-5M.pth \
-  --output-dir runs/mos2/tece/stage2
+npc stage2 refine \
+  --mode-pairs-json runs/mos2/mat-pro/stage1/mode_pairs.selected.json \
+  --structure runs/mos2/mat-pro/stage1/relax/optimized_structure.scf.inp \
+  --checkpoint weights/hyff-mat-pro-weights.safetensors \
+  --output-dir runs/mos2/mat-pro/stage2
 ```
 
 By default refine selects 20 complete coupling groups and samples `[-1,1]` with step 0.5. Group expansion may include more than 20 specific pairs. To use `--top-channels`, choose it before the run and keep it identical in every phase; changing it changes run identity.
@@ -66,11 +58,11 @@ By default refine selects 20 complete coupling groups and samples `[-1,1]` with 
 Only run the following if an **expanded amplitude window** is wanted:
 
 ```bash
-"$NPC_STAGE2_PYTHON" -m nonlinear_phonon_calculation.cli stage2 audit \
-  --mode-pairs-json runs/mos2/tece/stage1/mode_pairs.selected.json \
-  --structure runs/mos2/tece/stage1/relax/optimized_structure.scf.inp \
-  --checkpoint weights/mattersim-v1.0.0-5M.pth \
-  --output-dir runs/mos2/tece/stage2
+npc stage2 audit \
+  --mode-pairs-json runs/mos2/mat-pro/stage1/mode_pairs.selected.json \
+  --structure runs/mos2/mat-pro/stage1/relax/optimized_structure.scf.inp \
+  --checkpoint weights/hyff-mat-pro-weights.safetensors \
+  --output-dir runs/mos2/mat-pro/stage2
 ```
 
 Audit extends the strongest five refined groups to `[-2,2]` with step 0.5. It is not the same-window 5→9 density experiment and does not run a new q mesh.
@@ -78,8 +70,8 @@ Audit extends the strongest five refined groups to `[-2,2]` with step 0.5. It is
 To inspect saved counts:
 
 ```bash
-"$NPC_STAGE2_PYTHON" -m nonlinear_phonon_calculation.cli status \
-  --output-dir runs/mos2/tece/stage2
+npc status \
+  --output-dir runs/mos2/mat-pro/stage2
 ```
 
 ## 3. Other Stage1 models
@@ -103,17 +95,17 @@ npc stage1 --model equiformer-v3 \
   --output-dir runs/mos2/equiformer-v3/stage1
 ```
 
-For either route, supply **its own** mode-pair JSON and relaxed structure to the same MatterSim Stage2 commands. Do not combine a TECE pair file with another model's geometry.
+For either route, supply **its own** mode-pair JSON and relaxed structure to the same Stage2 commands. Do not combine a TECE pair file with another model's geometry.
 
 ## 4. Keep existing DFT geometry and modes
 
-The model-independent import in step 1 produces `runs/mos2/pbe/stage1/mode_pairs.selected.json`. In the MatterSim environment, it can feed the full screen/refine/audit path:
+The model-independent import in step 1 produces `runs/mos2/pbe/stage1/mode_pairs.selected.json`. In the HyFF environment, it can feed the full screen/refine/audit path:
 
 ```bash
 npc stage2 screen \
   --mode-pairs-json runs/mos2/pbe/stage1/mode_pairs.selected.json \
   --structure docs/reference_data/pbe_20260925/structures/mos2.scf.inp \
-  --checkpoint weights/mattersim-v1.0.0-5M.pth \
+  --checkpoint weights/hyff-mat-pro-weights.safetensors \
   --output-dir runs/mos2/pbe/stage2
 ```
 
@@ -129,7 +121,7 @@ npc stage1 --model qe-dft \
 npc stage2 reference \
   --mode-pairs-json runs/mos2/pbe/reference-stage1/mode_pairs.reference.json \
   --structure docs/reference_data/pbe_20260925/structures/mos2.scf.inp \
-  --checkpoint weights/mattersim-v1.0.0-5M.pth \
+  --checkpoint weights/hyff-mat-pro-weights.safetensors \
   --reference-results docs/reference_data/pbe_20260925/results_mos2.json \
   --output-dir runs/mos2/pbe/reference-stage2
 ```
@@ -144,18 +136,33 @@ For screen/refine/audit, independent workers can divide complete pairs. The exam
 
 ```bash
 npc stage2 screen \
-  --mode-pairs-json runs/mos2/tece/stage1/mode_pairs.selected.json \
-  --structure runs/mos2/tece/stage1/relax/optimized_structure.scf.inp \
-  --checkpoint weights/mattersim-v1.0.0-5M.pth \
-  --output-dir runs/mos2/tece/stage2 \
+  --mode-pairs-json runs/mos2/mat-pro/stage1/mode_pairs.selected.json \
+  --structure runs/mos2/mat-pro/stage1/relax/optimized_structure.scf.inp \
+  --checkpoint weights/hyff-mat-pro-weights.safetensors \
+  --output-dir runs/mos2/mat-pro/stage2 \
   --shard-index 0 --shard-count 2
 
 npc stage2 screen \
-  --mode-pairs-json runs/mos2/tece/stage1/mode_pairs.selected.json \
-  --structure runs/mos2/tece/stage1/relax/optimized_structure.scf.inp \
-  --checkpoint weights/mattersim-v1.0.0-5M.pth \
-  --output-dir runs/mos2/tece/stage2 \
+  --mode-pairs-json runs/mos2/mat-pro/stage1/mode_pairs.selected.json \
+  --structure runs/mos2/mat-pro/stage1/relax/optimized_structure.scf.inp \
+  --checkpoint weights/hyff-mat-pro-weights.safetensors \
+  --output-dir runs/mos2/mat-pro/stage2 \
   --finalize-only
 ```
 
 Do not start refinement before the screen phase is complete and finalized. Shards each load a model, so allocate memory and CPU threads accordingly. See [INSTALL.md](INSTALL.md) for the optional Slurm example and [MIGRATION.md](MIGRATION.md) before moving existing results.
+
+## 6. Review individual pairs or prescreen with Flash
+
+Copy the actual `pair_code` from the Mat-Pro ranking and run the review in a MatterSim environment. Repeat `--pair-code` for additional pairs. Each review uses the standard 5×5 grid and 13-term fit.
+
+```bash
+npc stage2 refine --model mattersim \
+  --mode-pairs-json runs/mos2/mat-pro/stage1/mode_pairs.selected.json \
+  --structure runs/mos2/mat-pro/stage1/relax/optimized_structure.scf.inp \
+  --checkpoint weights/mattersim-v1.0.0-5M.pth \
+  --output-dir runs/mos2/mattersim-review \
+  --pair-code "$PAIR_CODE"
+```
+
+For a bulk first pass, use `npc stage2 screen --model mat-flash` with the Flash checkpoint in a separate output directory. Confirm important pairs with Mat-Pro on the same Stage1 geometry and modes. To reproduce TECE→MatterSim, pass `--model tece` in Stage1 and `--model mattersim` in each Stage2 phase.

@@ -76,10 +76,11 @@ def test_phonopy_generates_and_fits_all_cartesian_displacements(symbols):
     )
 
 
-def test_phonopy_frequencies_and_v3_gauge_agree_on_finite_q():
+@pytest.mark.parametrize("x", [0.0, -1e-8, 3.0])
+def test_phonopy_frequencies_and_v3_gauge_agree_on_finite_q(x):
     primitive = Atoms(
         "BN",
-        positions=[[0, 0, 5], [1.2, 0.7, 5.5]],
+        positions=[[x, 0, 5], [1.2, 0.7, 5.5]],
         cell=[[3, 0, 0], [-1.5, 2.598076211, 0], [0, 0, 10]],
         pbc=True,
     )
@@ -106,10 +107,11 @@ def test_phonopy_bridge_rejects_bad_shape():
         legacy_to_phonopy_force_constants(phonon, np.zeros((2, 2, 3)))
 
 
-def test_phonopy_force_calls_preserve_ase_atom_order():
+@pytest.mark.parametrize("x", [0.0, -1e-8])
+def test_phonopy_force_calls_preserve_ase_atom_order(x):
     primitive = Atoms(
         "BN",
-        positions=[[0, 0, 5], [1.2, 0.7, 5.5]],
+        positions=[[x, 0, 5], [1.2, 0.7, 5.5]],
         cell=[[3, 0, 0], [-1.5, 2.598076211, 0], [0, 0, 10]],
         pbc=True,
     )

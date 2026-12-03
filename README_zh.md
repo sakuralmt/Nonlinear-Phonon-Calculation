@@ -1,19 +1,18 @@
 # 非线性声子计算（`npc`）
 
-`npc` 用机器学习力场寻找晶格振动之间较强的非谐耦合。具体的问题是：一个 Γ 点光学模式发生位移后，哪些有限动量模式的恢复力变化最明显？程序先计算结构和谐波模式，再沿两个模式采样势能面（PES），提取三阶和四阶系数，供 DFT 比较或后续动力学建模使用。默认使用 **TECE 计算结构和模式，MatterSim 计算非谐势能面**；已有的 QE–DFPT 模式也可以直接导入。
+`npc` 用机器学习力场寻找晶格振动之间较强的非谐耦合。具体的问题是：一个 Γ 点光学模式发生位移后，哪些有限动量模式的恢复力变化最明显？程序先计算结构和谐波模式，再沿两个模式采样势能面（PES），提取三阶和四阶系数，供 DFT 比较或后续动力学建模使用。默认使用 **Mat-Pro V1.5 完成弛豫、谐波声子和非谐势能面**；已有的 QE–DFPT 模式也可以直接导入。
 
 这套方法最初围绕六角 **TMDC 单层**开发，自动对称性筛选的详细实算验证也主要来自 TMDC。h-BN、蓝磷和石墨烯后来做过选定模式对的 DFT–MLFF 势能面比较；其他六角材料的完整筛选还没有经过同等详细的验证。晶格形状之外，还需核对实际原子排列、模式和简并关系。详见[对称性筛选的验证范围](docs/SYMMETRY_SCOPE.md)。
 
-[English](README.md) · [快速开始](docs/QUICKSTART_zh.md) · [安装与权重](docs/INSTALL.md) · [方法架构](ARCHITECTURE.md) · [迁移到 1.0.4](docs/MIGRATION.md) · [稳定库与公开版比较](docs/CODE_COMPARISON_20261029.md) · [本轮发布验证](docs/STABILITY_1.0.4.md)
+[English](README.md) · [快速开始](docs/QUICKSTART_zh.md) · [安装与权重](docs/INSTALL.md) · [方法架构](ARCHITECTURE.md) · [升级指南](docs/MIGRATION.md) · [六种材料实测](docs/MAT_PRO_BENCHMARK.md)
 
 ## 安装
 
-需要 Python **3.10 或更新版本**。以下示例安装公开的 1.0.4 版；已有源码时可从创建环境开始。
+需要 Python **3.10 或更新版本**。以下示例从当前源码安装核心包。
 
 ```bash
 git clone https://github.com/sakuralmt/Nonlinear-Phonon-Calculation.git
 cd Nonlinear-Phonon-Calculation
-git checkout v1.0.4
 python3.12 --version
 python3.12 -m venv .venv
 . .venv/bin/activate
@@ -22,7 +21,7 @@ npc --version
 npc --help
 ```
 
-核心依赖包括 ASE 和 Phonopy **2.38.0**。模型依赖和权重按[安装说明](docs/INSTALL.md)另外准备。MatterSim 阶段使用 `mattersim==1.2.1` 和 **v1.0.0-5M** 权重；包版本与权重版本分别记录。
+核心依赖包括 ASE 和 Phonopy **2.38.0**。标准计算用同一个 HyFF 环境和同一份 Mat-Pro 权重。Linux 环境及权重校验值见[安装说明](docs/INSTALL.md)。
 
 开发和回归测试使用源码检出或源码发行包：
 
@@ -37,29 +36,28 @@ python -m pytest -q tests
 
 | 路线 | Stage1 输入 | Stage2 内容 | 入口 |
 | --- | --- | --- | --- |
-| 默认 MLFF 路线 | QE 格式单层结构、固定 TECE 源码与权重 | MatterSim 粗筛、精算及可选 audit | `npc stage1 --model tece`；`npc stage2 …` |
-| 替代 MLFF Stage1 | 固定 Prophet OAME-MBD 或 EquiformerV3+DeNS-OAM | 相同的 MatterSim Stage2 | `npc stage1 --model prophet` 或 `equiformer-v3` |
-| 已有 DFT 模式 | 已核验的 QE–DFPT JSON 导出及原 DFT 结构 | 不做 MLFF 弛豫，接入原筛选流程 | `npc stage1 --model qe-dft` |
-| 同构型 DFT 对照 | 已选导入模式及已有 QE PES 网格 | 在完全相同的构型上计算 MatterSim，比较对齐能量和力 | `npc stage2 reference` |
+| 默认路线 | QE 格式单层结构，Mat-Pro 弛豫与谐波 | Mat-Pro 粗筛、精算、可选扩窗 | `npc stage1`、`npc stage2 screen`、`npc stage2 refine` |
+| 关键通道复核 | 同一份 Mat-Pro 结构和模式 | MatterSim 只计算指定模式对 | `npc stage2 refine --model mattersim --pair-code …` |
+| 大批量粗筛 | 同一份 Mat-Pro 结构和模式 | 显式启用 Flash 标记候选 | `npc stage2 screen --model mat-flash` |
+| 已有 DFT 模式或已有 QE 势能面 | 保留原 DFT 结构和模式 | 按标准流程筛选，或在已有 QE 构型上做能量和力比较 | `npc stage1 --model qe-dft`、`npc stage2 reference` |
 
 公开命令包括 `stage1`、`stage2 screen|refine|audit|reference` 和 `status`，也可通过 `python -m nonlinear_phonon_calculation.cli` 调用。`status` 查看已保存结果的数量。QE 提交和实时队列监控由研究执行层处理。
 
 ## 从 MoS₂ 开始
 
-下例使用源码自带的 `ibrav=0` 显式胞 MoS₂ 起始几何；Stage1 仍会按所选模型重新弛豫。Stage1 在 TECE 环境运行，Stage2 在 MatterSim 环境运行；两个环境都要安装本包。请按示例路径准备模型源码与权重。
+下例从仓库自带的 `ibrav=0` MoS₂ 结构开始。两阶段在同一个 HyFF 环境中运行，使用同一份 Mat-Pro 权重。
 
 ```bash
-npc stage1 --model tece \
-  --structure docs/reference_data/pbe_20260925/full_model_structures/mos2-tece.scf.inp \
-  --checkpoint weights/TECE-OAM-RRA-1.0.pt \
-  --source-root model-sources/tace \
-  --output-dir runs/mos2/tece/stage1
+npc stage1 \
+  --structure docs/reference_data/pbe_20260925/structures/mos2.explicit-cell.scf.inp \
+  --checkpoint weights/hyff-mat-pro-weights.safetensors \
+  --output-dir runs/mos2/mat-pro/stage1
 
 npc stage2 screen \
-  --mode-pairs-json runs/mos2/tece/stage1/mode_pairs.selected.json \
-  --structure runs/mos2/tece/stage1/relax/optimized_structure.scf.inp \
-  --checkpoint weights/mattersim-v1.0.0-5M.pth \
-  --output-dir runs/mos2/tece/stage2
+  --mode-pairs-json runs/mos2/mat-pro/stage1/mode_pairs.selected.json \
+  --structure runs/mos2/mat-pro/stage1/relax/optimized_structure.scf.inp \
+  --checkpoint weights/hyff-mat-pro-weights.safetensors \
+  --output-dir runs/mos2/mat-pro/stage2
 ```
 
 [快速开始](docs/QUICKSTART_zh.md)继续给出 `refine`、可选 `audit`、续算和已有 DFT 路线。这些命令会实际计算；检查安装时先使用 `--help` 和不需要模型的 DFT 导入示例。
@@ -95,7 +93,7 @@ Stage1 输出 `phonon_dataset.json`、`mode_pairs.selected.json`；MLFF 弛豫�
 
 ## 已公开的基准材料
 
-仓库提供 **WS₂、MoS₂ 和 WSe₂ 的 GGA-PBE 比较**、可编辑报告及公开数据。1.0.4 发布时沿用这些已完成的研究。自动筛选与等价点的系统验证主要来自 MoSe₂ 和 WS₂，范围见[补充验证记录](docs/ACCEPTANCE.md)。
+[Mat-Pro 基准](docs/MAT_PRO_BENCHMARK.md)给出 MoS₂、WS₂、WSe₂、h-BN、蓝磷和石墨烯各五个匹配模式对的结果，并分开比较结构、模式基底与力场。旧版 GGA-PBE 报告与数据仍供对照。自动筛选与等价点的系统验证主要来自 MoSe₂ 和 WS₂，范围见[补充验证记录](docs/ACCEPTANCE.md)。
 
 | 归档比较 | 回答的问题 | 详细材料 |
 | --- | --- | --- |

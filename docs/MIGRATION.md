@@ -1,8 +1,12 @@
-# Migration to 1.0.4 / 迁移到 1.0.4
+# Upgrade to 1.1.0 / 升级到 1.1.0
 
-Version 1.0.4 is a maintenance release of the existing two-stage workflow, strengthening input validation, installation, distribution and documentation. The default is still TECE Stage1 + pinned MatterSim Stage2; scientific sampling remains unchanged. Archived benchmark numbers retain their original version and calculation scope; this release does not claim fresh inference measurements of every model.
+New runs use Mat-Pro V1.5 for both stages. The q mesh, relaxation protocol, symmetry rules, six-point score, selected grids and fit are the same as in 1.0.4. Install HyFF as described in [INSTALL.md](INSTALL.md) and point both stages to the same Mat-Pro checkpoint. Use separate directories for the new relaxation, modes and PES.
 
-1.0.4 是原两阶段流程的维护版，完善输入核验、安装、发行包与文档。默认仍为 TECE＋MatterSim，科学采样方案保持不变。归档基准保留原版本和计算范围，不代表本次重新实测全部模型。
+新任务默认使用 Mat-Pro V1.5 完成两阶段。q 网格、弛豫协议、对称性规则、六点评分、PES 网格和拟合沿用 1.0.4。按[安装说明](INSTALL.md)准备同一份 Mat-Pro 权重，另开目录保存新结构、模式和势能面。
+
+For a 1.0.4 job, the frozen installation remains the reproducible route. Standalone legacy commands in the current CLI also remain available with explicit `--model tece` and `--model mattersim`. Existing results keep their model and numerical identities. New Mat-Pro runs must not reuse a TECE or MatterSim output directory.
+
+旧任务可继续用原冻结版。当前 CLI 也保留显式的 `--model tece` 和 `--model mattersim`。已有点保留原模型与数值协议身份，新 Mat-Pro 任务使用新目录。
 
 ## Installation and command changes
 

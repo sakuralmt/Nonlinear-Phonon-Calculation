@@ -11,14 +11,14 @@ The implementation was developed and tested most extensively on hexagonal TMDC m
 The public commands are:
 
 - `npc stage1`: MLFF structure/modes, or import of audited existing DFT modes.
-- `npc stage2 screen|refine|audit`: checkpointed **MatterSim** PES sampling.
-- `npc stage2 reference`: MatterSim on a supplied, matched existing QE grid.
+- `npc stage2 screen|refine|audit`: checkpointed **Mat-Pro** PES sampling by default.
+- `npc stage2 reference`: the selected force field on a supplied, matched existing QE grid.
 - `npc status`: read saved completion counts.
 - `npc --version` and `npc --help`: installation/command inspection without model loading.
 
-`pyproject.toml` maps `npc` to `nonlinear_phonon_calculation.cli:main`. The equivalent module is `python -m nonlinear_phonon_calculation.cli`. Core calculations, report generation and cluster execution have separate modules. The optional `full_model_benchmark` and `small_model_benchmark` runners read their own manifests. They provide archived model comparisons, while the main Stage2 CLI uses MatterSim. QE submission and cluster control are handled by the research execution layer.
+`pyproject.toml` maps `npc` to `nonlinear_phonon_calculation.cli:main`. The equivalent module is `python -m nonlinear_phonon_calculation.cli`. Core calculations, report generation and cluster execution have separate modules. The optional `full_model_benchmark` and `small_model_benchmark` runners read their own manifests. They provide archived model comparisons, while the main Stage2 CLI defaults to Mat-Pro. QE submission and cluster control are handled by the research execution layer.
 
-Stage1 defaults to TECE-OAM-RRA-1.0; Prophet OAME-MBD and EquiformerV3+DeNS-OAM are alternatives. Stage2 uses MatterSim-v1.0.0-5M with package 1.2.1. Model environments can remain separate because files, not in-memory model objects, cross the Stage1/Stage2 boundary. [INSTALL.md](docs/INSTALL.md) records the source and weight identities.
+Both stages default to the same Mat-Pro V1.5 model and checkpoint. Stage2 reads the Mat-Pro-relaxed geometry and its exported mode basis. Use MatterSim-v1.0.0-5M with package 1.2.1 to review selected pairs, or Mat-Flash explicitly for a bulk prescreen. TECE, Prophet and EquiformerV3 remain available as explicit Stage1 choices. Model environments can remain separate because files, not in-memory model objects, cross the Stage1/Stage2 boundary. [INSTALL.md](docs/INSTALL.md) records the source and weight identities.
 
 ## Geometry and harmonic calculation
 
@@ -118,7 +118,8 @@ Saved timing, process peak RSS, host and optional Slurm identifiers describe the
 | `model_relaxation.py`, `phonopy_bridge.py` | Constrained geometry optimization and Phonopy interface |
 | `structure_symmetry.py`, `phonon_eigenvectors.py` | Primitive modes, covariance and reciprocal equivalence |
 | `core.py`, `units.py`, `screening_stage2.py` | Real displacements, units, sampling, fit and restart contract |
-| `dft_reference.py` | Existing DFT mode import and same-configuration MatterSim comparison |
+| `hyff_backend.py` | Lazy HyFF ASE adapter, checkpoint validation and runtime identity |
+| `dft_reference.py` | Existing DFT mode import and same-configuration MLFF comparison |
 | `full_model_benchmark.py`, `small_model_benchmark.py` | Separate optional archived benchmark runners |
 | `tests/` | Software/contract regression tests; no substitute for scientific convergence |
 | `reports/`, `docs/reference_data/` | Public report sources and archived reference data, outside the wheel |

@@ -122,7 +122,7 @@ def test_imports_do_not_load_models_or_open_network_connections(tmp_path):
         """
 import importlib, importlib.abc, pkgutil, socket, sys
 sys.path.insert(0, SOURCE)
-blocked = {'torch', 'tensorflow', 'mattersim', 'prophet', 'tace', 'fairchem',
+blocked = {'torch', 'tensorflow', 'hyff', 'mattersim', 'prophet', 'tace', 'fairchem',
            'tensorpotential', 'eqnorm', 'deepmd'}
 class RejectModelImport(importlib.abc.MetaPathFinder):
     def find_spec(self, fullname, path=None, target=None):

@@ -4,12 +4,11 @@
 
 ## 1. Install the workflow first
 
-Python **3.10 or newer must already be installed**; the example uses `python3.12`. Acquire the published source tag below, or skip the clone/checkout commands if you already have it:
+Python **3.10 or newer must already be installed**; the example uses `python3.12`. Clone the public source tree, or start from your existing checkout:
 
 ```bash
 git clone https://github.com/sakuralmt/Nonlinear-Phonon-Calculation.git
 cd Nonlinear-Phonon-Calculation
-git checkout v1.0.4
 python3.12 --version
 python3.12 -m venv .venv
 . .venv/bin/activate
@@ -30,9 +29,25 @@ The base requirements are NumPy, SciPy, ASE, Matplotlib, **Phonopy 2.38.0**, and
 
 The base install does not download weights, install every model, install QE, or make a GPU necessary. `npc --help` and `npc --version` do not load a model. The module entry point is `python -m nonlinear_phonon_calculation.cli`; the package root has no `__main__` entry.
 
-## 2. Use a separate environment for each model stack
+## 2. Install the default Mat-Pro environment
 
-Install this project into each environment from which you run it. Stage1 and Stage2 exchange JSON and structure files, so their model dependencies need not coexist. The examples below are installation recipes; platform-specific PyTorch/PyG dependencies still follow the pinned upstream instructions. They are not a claim that all optional inference stacks were rerun for 1.0.4.
+Use a Linux environment with Python 3.11 or later. This recipe uses the upstream HyFF source and its pinned direct dependencies. Choose the PyTorch build matching your site before using CUDA. Both stages can use this one environment.
+
+```bash
+python3.12 -m venv .venv-hyff
+. .venv-hyff/bin/activate
+HYFF_COMMIT=1dda2f365b10283dadb24752941e601a76778c2b
+python -m pip install \
+  "git+https://github.com/Tencent-Hunyuan/Hyra-results.git@${HYFF_COMMIT}#subdirectory=AI4Science/hyff" \
+  -c "https://raw.githubusercontent.com/Tencent-Hunyuan/Hyra-results/${HYFF_COMMIT}/AI4Science/hyff/constraints.txt"
+python -m pip install .
+```
+
+Download `hyff-mat-pro-weights.safetensors` from the [HyFF V1.5 release](https://github.com/Tencent-Hunyuan/Hyra-results/releases/tag/hyff-v0.2.0). Place it under `weights/` and pass it as `--checkpoint` in both stages. The optional Flash pass uses `hyff-mat-flash-weights.safetensors` from the same release. The adapter checks the weight digest and HyFF version before loading, runs with the eager engine and records the local HyFF source digest, PyTorch version and device. The command line takes `cpu` or `cuda`. The six-material timings come from Linux CPU runs.
+
+## 3. Optional model environments
+
+Install `npc` into the environment that runs each model. Stage1 and Stage2 exchange JSON and structure files, so a separate MatterSim environment can review the Mat-Pro output.
 
 ### MatterSim Stage2
 
@@ -89,12 +104,14 @@ TECE and Equiformer verify the expected Git commit, when available, and the sour
 
 Prophet checks the specific source modules listed in its adapter. Dependency versions are not made fully reproducible by a source hash alone: preserve the environment/package inventory with results.
 
-## 3. Download and check the exact weights
+## 4. Download and check the exact weights
 
 Checkpoints are not bundled in the source distribution or wheel. The filenames below are identifiers; the adapter checks the file contents by SHA-256.
 
 | Route | Required file | Official source | SHA-256 |
 | --- | --- | --- | --- |
+| Mat-Pro Stage1 and Stage2 | `hyff-mat-pro-weights.safetensors` | [HyFF V1.5](https://github.com/Tencent-Hunyuan/Hyra-results/releases/tag/hyff-v0.2.0) | `2b5edbeb455a8e0121c479500c34ab1100b05b417a209b194185b8ba73f61b1b` |
+| Mat-Flash Stage2 | `hyff-mat-flash-weights.safetensors` | [HyFF V1.5](https://github.com/Tencent-Hunyuan/Hyra-results/releases/tag/hyff-v0.2.0) | `ce1f1481eeb35a642e8d48689b83c91a359b607e94758da523365dda036e3881` |
 | TECE Stage1 | `TECE-OAM-RRA-1.0.pt` | [TACE foundations](https://huggingface.co/xvzemin/tace-foundations/blob/main/TECE-OAM-RRA-1.0.pt) | `9f36562582d931347c3904f763e820edcaf5f27c3f13beb6776e49fcc7de38bb` |
 | Prophet Stage1 | `prophet-oame-mbd.pt` | [Prophet](https://huggingface.co/kairosmaterial/prophet/blob/main/prophet-oame-mbd.pt) | `28b21122f4c6c1a7c5fe9bac8a0182edf9d24a7a65a72a9ca80b8d12d4620514` |
 | EquiformerV3 Stage1 | `omat24-mptrj-salex_gradient.pt` | [EquiformerV3](https://huggingface.co/mirror-physics/equiformer_v3/blob/main/checkpoint/omat24-mptrj-salex_gradient.pt) | `429ccded98163122e7ba588d78e2441653f37f3e091e106c432807fe373c8f98` |
@@ -131,13 +148,13 @@ python -c "import hashlib,pathlib; p=pathlib.Path('weights/TECE-OAM-RRA-1.0.pt')
 
 `hashlib.file_digest` requires Python 3.11+. On Python 3.10 use `sha256sum FILE` (Linux) or `shasum -a 256 FILE` (macOS). Compare with the table before running. If an upstream `main` weight changes, the fixed hash must still match; do not rename another model to bypass the mismatch. Model licenses and attribution remain those of the upstream authors.
 
-## 4. Input structures and existing DFT data
+## 5. Input structures and existing DFT data
 
 For the documented QE input path, MLFF Stage1 expects `ibrav=0`, an explicit `CELL_PARAMETERS` cell, atomic positions and intended atomic constraint flags. The general Stage1 ASE reader does not support the bundled DFT reference's `ibrav=4` shorthand. Use the explicit-cell files under `docs/reference_data/pbe_20260925/full_model_structures/` as MLFF starting examples; Stage1 still relaxes them. It preserves the vacuum length and hexagonal cell shape during its constrained relaxation. It is not a general QE input executor.
 
 For an **MLFF** route, pass `stage1/relax/optimized_structure.scf.inp` and preserve its `relax_summary.json` when starting Stage2. For a **qe-dft import**, use the original DFT structure instead; there is no MLFF relaxation or Stage1 checkpoint. The DFT-specific reader also accepts the supported `ibrav=4` A/C or celldm representation used by the bundled reference. The import requires the audited JSON DFPT contract, not an arbitrary `matdyn.modes` file. See [the input contract](DFT_STAGE1.md) and [both runnable routes](QUICKSTART.md).
 
-## 5. Tests, source distributions and wheels
+## 6. Tests, source distributions and wheels
 
 From a source checkout or an unpacked source distribution:
 
@@ -156,22 +173,23 @@ python -I -m nonlinear_phonon_calculation.cli --help
 
 These tests require no downloaded model weights unless a test explicitly says otherwise. They do not reproduce the archived DFT calculations or establish fresh inference accuracy for every optional model. Historical acceptance records keep their original version and scope; current release checks belong in the release notes.
 
-## 6. CPU execution and optional Slurm example
+## 7. CPU execution and optional Slurm example
 
 Set thread variables before inference, with values appropriate to the actual allocation. Each shard loads its own model, so adding workers increases memory usage. Process RSS is not a measured whole-node peak.
 
-`scripts/slurm_stage2.sbatch` is a site-editable example for the **MLFF Stage1 directory layout**. It starts four MatterSim workers within a 16-CPU allocation, checks their exits, and finalizes each phase. It runs `audit` as well as screen/refine; edit that phase list if an expanded-window calculation is not wanted. It is not an account-wide controller and does not enforce a universal node or node-hour budget.
+`scripts/slurm_stage2.sbatch` is a site-editable example for the **MLFF Stage1 directory layout**. It starts four Mat-Pro workers by default within a 16-CPU allocation, checks their exits, and finalizes each phase. It runs `audit` as well as screen/refine; edit that phase list if an expanded-window calculation is not wanted. It is not an account-wide controller and does not enforce a universal node or node-hour budget.
 
 ```bash
-export NPC_PYTHON="$PWD/.venv-ms/bin/python"
+export NPC_PYTHON="$PWD/.venv-hyff/bin/python"
 export NPC_RUN="$PWD/runs/mos2/tece"
-export NPC_CHECKPOINT="$PWD/weights/mattersim-v1.0.0-5M.pth"
+export NPC_CHECKPOINT="$PWD/weights/hyff-mat-pro-weights.safetensors"
+export NPC_MODEL=mat-pro
 sbatch scripts/slurm_stage2.sbatch
 ```
 
 Change the partition, CPUs, memory and time limit for the local site before submitting. The example cannot be used unchanged for a qe-dft import, whose structure path is different. Do not overlap duplicate runs into the same output directory. No Slurm, QE or GPU is required for the public CLI help or DFT-data import.
 
-## 7. Common failures
+## 8. Common failures
 
 | Symptom | Check |
 | --- | --- |

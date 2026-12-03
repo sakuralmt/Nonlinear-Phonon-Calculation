@@ -12,7 +12,7 @@ On WS2 Γ8–M6, signed quartic coefficients are QE −1.4141, TECE −1.4250, G
 
 Across five channels, GRACE's signed-quartic MAE is 0.675/1.642/0.476 for WS2/MoS2/WSe2, compared with MatterSim's 2.572/3.302/0.620. Eqnorm and DPA are material dependent; a good older cubic result does not establish quartic accuracy. These are selected-channel diagnostics, not new full-candidate rankings, and no new small-model 17×17 density test was performed.
 
-GRACE used three completed Slurm CPU jobs, 8 inference threads, exclusive nodes, 64 GiB request, with account-wide reservations capped at 10 nodes and this batch occupying 3. Eqnorm/DPA reused existing Apple Silicon CPU environments sequentially with 2 threads; their timing must not be ranked against server timings. The default production Stage2 remains MatterSim.
+GRACE used three completed Slurm CPU jobs, 8 inference threads, exclusive nodes, 64 GiB request, with account-wide reservations capped at 10 nodes and this batch occupying 3. Eqnorm/DPA reused existing Apple Silicon CPU environments sequentially with 2 threads; their timing must not be ranked against server timings. MatterSim was the Stage2 baseline for this experiment.
 
 ## Reproduction
 
